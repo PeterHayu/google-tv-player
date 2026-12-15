@@ -44,7 +44,7 @@ sources, history and favourites.
 - Downloader says unknown sources are disabled, or its switch cannot be turned on: step 2 did
   not take. Do it again, then step 3.
 - Downloader is not in the Play Store on your TV: copy `itv.apk` to a USB stick on a computer
-  and open it on the TV with a file manager app, or use adb (below).
+  and open it on the TV with a file manager app, or install from a computer (below).
 - Downloader shows an error or a web page and no install question: the address was mistyped.
 - `App not installed`: an older iTv signed with another key is on the TV, one from the Actions
   tab or built by yourself. Uninstall it (Settings > Apps > iTv > Uninstall; its history and
@@ -62,19 +62,39 @@ sources, history and favourites.
 - 频道 still shows `未配置播放列表` or `频道列表下载失败` after the restart: the file has no playlist
   the TV can reach. Correct the file where it is kept, then press OK on 设置's `重新下载`.
 
-## Install with adb
+## Install from a computer
 
-1. Download `itv.apk` from the repository's Releases page.
-2. Developer options: Settings > System > About, select `Android TV OS build` seven times.
-   Then in Settings > System > Developer options turn on USB debugging.
-3. On a computer on the same network, with `adb` (Android SDK platform tools):
+For a TV on the same network as a computer. Nothing is typed on the TV and no link is needed:
+the computer installs the app and copies your `sources.json` onto the TV, with `adb`.
+
+1. Get `adb` on the computer. On a Mac with Homebrew: `brew install --cask android-platform-tools`.
+   On Windows or Linux: download Google's `SDK Platform-Tools`, unzip it and run the commands
+   below from its folder.
+2. Download `itv.apk` from the repository's Releases page, and have your `sources.json` in the
+   same folder.
+3. On the TV, turn on Developer options: Settings > System > About, select `Android TV OS build`
+   seven times. Then in Settings > System > Developer options turn on USB debugging.
+4. Find the TV's address: Settings > Network & Internet, select the connected network and read
+   `IP address`.
+5. On the computer, connect and install. Allow the debugging prompt on the TV the first time.
 
    ```sh
    adb connect <tv-ip>
    adb install -r itv.apk
    ```
 
-   Allow the debugging prompt on the TV the first time. iTv then shows among the apps.
+6. Open iTv once on the TV, so that its folder exists, and select 取消 in the box that asks for
+   a link.
+7. Copy the list and restart the app:
+
+   ```sh
+   adb push sources.json /sdcard/Android/data/io.github.peterhayu.itv/files/sources.json
+   adb shell am force-stop io.github.peterhayu.itv
+   ```
+
+   Open iTv again: it starts with your channels and sites.
+
+To update the app, do step 5 again with the new `itv.apk`. To change the list, do step 7 again.
 
 ## sources.json
 
@@ -125,16 +145,10 @@ not private: anyone who has the address can read it.
 The address is long. A link shortener that answers with a plain redirect gives one short enough
 for a remote: the app follows up to five redirects.
 
-### With adb
+### From a computer
 
-Start the app once, so that its folder exists, then push the file:
-
-```sh
-adb push sources.json /sdcard/Android/data/io.github.peterhayu.itv/files/sources.json
-adb shell am force-stop io.github.peterhayu.itv
-```
-
-and open the app again.
+Steps 6 and 7 of "Install from a computer" above. They can be done again at any time to replace
+the list.
 
 ## Remote keys
 
