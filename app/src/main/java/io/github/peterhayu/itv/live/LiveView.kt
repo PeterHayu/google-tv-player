@@ -395,6 +395,15 @@ class LiveView(private val shell: Shell) : Screen {
         override fun onPlayerError(error: PlaybackException) {
             if (lineListener !== this) return
             Log.d(TAG, "player error ${error.errorCode}: ${error.message}")
+            // Fell behind a short live window (a stall on Wi-Fi): the line is alive, so go back
+            // to the live edge instead of failing it and forgetting it
+            if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+                player?.let {
+                    it.seekToDefaultPosition()
+                    it.prepare()
+                }
+                return
+            }
             onVideoState("error")
         }
     }

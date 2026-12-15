@@ -90,9 +90,11 @@ internal suspend fun probeLines(
     val fetches = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val inFlight = HashMap<Int, Boolean>() // line index -> the fetch is its master's variant
 
+    val open = OpenConns()
+
     fun startFetch(i: Int, url: String, variant: Boolean) {
         inFlight[i] = variant
-        fetches.launch { answers.trySend(Answer(i, url, variant, probeFetch(url, deadline))) }
+        fetches.launch { answers.trySend(Answer(i, url, variant, probeFetch(url, deadline, open))) }
     }
 
     try {
@@ -126,6 +128,7 @@ internal suspend fun probeLines(
         }
     } finally {
         fetches.cancel()
+        open.close()
     }
     rankLines(urls.size, results.asList())
 }
@@ -133,14 +136,18 @@ internal suspend fun probeLines(
 // One GET, blocking; done by the deadline. Net.get does not fit here: the check needs the status
 // code, the address after redirects (a master's variant is written against it), and must stop
 // reading a line that streams video forever instead of answering with a playlist.
-private fun probeFetch(url: String, deadline: Long): Fetched {
+private fun probeFetch(url: String, deadline: Long, open: OpenConns): Fetched {
     var current = url
     try {
         for (hop in 0..PROBE_MAX_REDIRECTS) {
             val left = deadline - SystemClock.elapsedRealtime()
-            if (left <= 0) break
+            if (left <= 0 || open.closed) break
             val conn = URL(current).openConnection() as HttpURLConnection
+            open.add(conn)
             try {
+                // The player and the playlist download send this one too: a host that refuses
+                // other clients must not fail the check and then play
+                conn.setRequestProperty("User-Agent", Net.UA)
                 // Followed here, across http and https too, so the address after them is known
                 conn.instanceFollowRedirects = false
                 conn.connectTimeout = left.toInt()
@@ -152,8 +159,9 @@ private fun probeFetch(url: String, deadline: Long): Fetched {
                     continue
                 }
                 if (code != 200) return Fetched(code, "", current)
-                return Fetched(code, readCapped(conn.inputStream, deadline), current)
+                return Fetched(code, readCapped(conn.inputStream, deadline, open), current)
             } finally {
+                open.remove(conn)
                 conn.disconnect()
             }
         }
@@ -163,13 +171,43 @@ private fun probeFetch(url: String, deadline: Long): Fetched {
     return Fetched(-1, "", current)
 }
 
-private fun readCapped(input: InputStream, deadline: Long): String = input.use { s ->
+private fun readCapped(input: InputStream, deadline: Long, open: OpenConns): String = input.use { s ->
     val out = ByteArrayOutputStream()
     val buf = ByteArray(16 * 1024)
-    while (out.size() < PROBE_MAX_BYTES && SystemClock.elapsedRealtime() < deadline) {
+    while (out.size() < PROBE_MAX_BYTES && SystemClock.elapsedRealtime() < deadline && !open.closed) {
         val n = s.read(buf)
         if (n < 0) break
         out.write(buf, 0, n)
     }
     String(out.toByteArray(), Charsets.UTF_8)
+}
+
+// The connections of one line check. A check that ends (the channel was left, or its answer is
+// in) closes them: nothing else stops a blocked connect or read, and those would hold the IO
+// threads the next channel's check needs.
+private class OpenConns {
+    @Volatile
+    var closed = false
+        private set
+    private val conns = HashSet<HttpURLConnection>()
+
+    fun add(conn: HttpURLConnection) {
+        val late = synchronized(conns) {
+            if (!closed) conns.add(conn)
+            closed
+        }
+        if (late) conn.disconnect()
+    }
+
+    fun remove(conn: HttpURLConnection) {
+        synchronized(conns) { conns.remove(conn) }
+    }
+
+    fun close() {
+        val all = synchronized(conns) {
+            closed = true
+            conns.toList()
+        }
+        for (c in all) c.disconnect()
+    }
 }
