@@ -1,11 +1,5 @@
 package io.github.peterhayu.itv.vod.ui
 
-import android.app.AlertDialog
-import android.content.ComponentName
-import android.content.Intent
-import android.text.InputType
-import android.view.WindowManager
-import android.widget.EditText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,10 +17,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import io.github.peterhayu.itv.Keys
-import io.github.peterhayu.itv.MainActivity
 import io.github.peterhayu.itv.Screen
 import io.github.peterhayu.itv.Shell
 import io.github.peterhayu.itv.Sources
+import io.github.peterhayu.itv.askLink
+import io.github.peterhayu.itv.downloadLink
 import io.github.peterhayu.itv.px
 import io.github.peterhayu.itv.pxSp
 import io.github.peterhayu.itv.vod.SettingsRow
@@ -52,7 +47,6 @@ class VodSettings(private val shell: Shell) : Screen {
 
     private val sources = Vod.sources() // sources.json's sites, read when the tab first shows
     private val link = Sources.link(shell.context) // where sources.json was downloaded from last
-    private var linkJob: Job? = null
     private val version: String =
         shell.context.packageManager.getPackageInfo(shell.context.packageName, 0).versionName ?: ""
     private var settings = UserSettings() // read again each time the tab shows
@@ -139,8 +133,8 @@ class VodSettings(private val shell: Shell) : Screen {
     // on the 诊断 rows
     private fun choose(row: SettingsRow) {
         when (row.id) {
-            "link" -> return askLink()
-            "reload" -> return download(link)
+            "link" -> return askLink(shell)
+            "reload" -> return downloadLink(shell, link)
             "ping" -> return ping()
         }
         val s = settings
@@ -168,41 +162,6 @@ class VodSettings(private val shell: Shell) : Screen {
         VodStore.saveSettings(s)
         settings = s
         note = ""
-    }
-
-    // 资源链接: the system's own dialog and keyboard. The dialog is a window of its own, so its keys
-    // do not pass MainActivity's, and a phone used as the TV's remote can paste into its field.
-    private fun askLink() {
-        val input = EditText(shell.context)
-        input.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-        input.setText(link)
-        input.setSelection(link.length)
-        val dialog = AlertDialog.Builder(shell.context, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle("资源链接（sources.json 的网址）")
-            .setView(input)
-            .setPositiveButton("下载") { _, _ -> download(input.text.toString()) }
-            .setNegativeButton("取消", null)
-            .create()
-        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
-        dialog.show()
-    }
-
-    // Downloads sources.json from the link, then starts the app again: the list is read at
-    // start-up only, as after adb push's force-stop
-    private fun download(typed: String) {
-        if (typed.isBlank()) return
-        note = "下载中..."
-        linkJob?.cancel()
-        linkJob = shell.scope.launch {
-            val error = Sources.download(shell.context, typed)
-            if (error != "") {
-                note = error
-                return@launch
-            }
-            val context = shell.context
-            context.startActivity(Intent.makeRestartActivityTask(ComponentName(context, MainActivity::class.java)))
-            Runtime.getRuntime().exit(0)
-        }
     }
 
     // 一键测速 (LG's): every site, on or off, asked at once; 测速中... until the answer, which an

@@ -24,6 +24,9 @@ object Sources {
             ?: JSONObject()
     }
 
+    /** True when the list has neither a playlist nor a site: a new install, on the bundled sample. */
+    fun empty(): Boolean = (json.optJSONArray("playlists")?.length() ?: 0) == 0 && (json.optJSONArray("vod")?.length() ?: 0) == 0
+
     /** The link the list was downloaded from last (设置's 资源链接), "" for none. */
     fun link(context: Context): String = prefs(context).getString("link", "") ?: ""
 

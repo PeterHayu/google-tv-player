@@ -36,6 +36,8 @@ class MainActivity : ComponentActivity() {
                 shell.Content()
             }
         }
+        // A new install has no sources: ask for the link at once, 设置 being three keys away
+        if (Sources.empty()) askLink(shell)
     }
 
     // Every key the app uses is taken here, down and up, before the views see it; the others
