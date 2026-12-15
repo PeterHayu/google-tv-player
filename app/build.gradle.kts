@@ -12,9 +12,26 @@ android {
         applicationId = "io.github.peterhayu.itv"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1
+        // The release workflow sets both from its tag; any other build is 1.0.1, the
         // major.minor.build of the Roku app's manifest
-        versionName = "1.0.1"
+        versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
+        versionName = System.getenv("VERSION_NAME") ?: "1.0.1"
+    }
+
+    // The release key is a secret of the repository's Actions (see release.yml): the same key
+    // signs every release, so each one installs over the last. No debug build uses it.
+    signingConfigs {
+        create("release") {
+            storeFile = System.getenv("SIGNING_STORE_FILE")?.let { file(it) }
+            storePassword = System.getenv("SIGNING_STORE_PASSWORD")
+            keyAlias = "itv"
+            keyPassword = System.getenv("SIGNING_STORE_PASSWORD") // a PKCS12 store has one password
+        }
+    }
+    buildTypes {
+        release {
+            signingConfig = signingConfigs.getByName("release")
+        }
     }
 
     compileOptions {

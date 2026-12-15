@@ -299,13 +299,17 @@ object VodView {
     }
 
     /**
-     * The 设置 tab's rows under their captions, from settings set. 资源站: a row a site of sources
+     * The 设置 tab's rows under their captions, from settings set. 资源列表: link, where sources.json
+     * was downloaded from last ("" for none), and 重新下载 once there is one. 资源站: a row a site of sources
      * (Vod.sources()), on or off and its 一键测速 text (speeds: source id -> pingText or 测速中...,
      * none before a test), then 一键测速; the caption says when every site is switched off. 浏览与播放:
      * 豆瓣榜单, 自动连播下一集, 默认片头 and 默认片尾. 首页栏目: a row a 首页 row, shown or hidden. 诊断:
      * key, the last key that reached the tab ("" before any); version, the app's.
      */
-    fun settingsSections(set: UserSettings, sources: List<VodSource>, speeds: Map<String, String>, key: String, version: String): List<SettingsSection> {
+    fun settingsSections(set: UserSettings, sources: List<VodSource>, speeds: Map<String, String>, key: String, version: String, link: String): List<SettingsSection> {
+        val list = ArrayList<SettingsRow>()
+        list.add(SettingsRow("link", "资源链接　" + (if (link == "") "未设置" else link)))
+        if (link != "") list.add(SettingsRow("reload", "重新下载"))
         val sites = ArrayList<SettingsRow>()
         for (i in sources.indices) {
             val state = if (VodStore.siteOn(set, sources[i])) "已启用" else "已停用"
@@ -328,6 +332,7 @@ object VodView {
             SettingsRow("version", "版本 $version"),
         )
         return listOf(
+            SettingsSection("资源列表（按 OK 填写 sources.json 的链接，下载后自动重启）", list),
             SettingsSection(caption, sites),
             SettingsSection("浏览与播放（默认片头片尾：左右键调整，每次 15 秒）", play),
             SettingsSection("首页栏目（再次进入首页时生效）", home),
