@@ -28,10 +28,10 @@ brands and Android versions; the ones below are Google TV's.
    warns that it does not know the developer, select `Install anyway` (under `More details` on
    some TVs).
 6. Select Done, then Delete twice in Downloader: the downloaded file is no longer needed.
-7. Open iTv from the TV's list of apps. It starts on 频道 with `未配置播放列表`, as it has no sources
-   yet. Press Back for the menu, go right to 设置 and press OK. On the first row, 资源链接, press
-   OK, type the link to your `sources.json` (see below) and select 下载. The app restarts with
-   your channels and sites.
+7. Open iTv from the TV's list of apps. It has no sources yet, so it asks for 资源链接 at once:
+   type the link to a `sources.json` and select 下载. The app restarts with its channels and
+   sites. The link is the one you got from whoever shared the app with you, or the one to your
+   own file (see below). It is asked for once; later it can be changed in 设置 > 资源链接.
 
 Typing a long link with the remote is slow. The Google TV app on a phone (the Google Home app on
 some phones) has a remote with a keyboard: while the TV waits for text, paste the link there.
@@ -50,12 +50,15 @@ sources, history and favourites.
   tab or built by yourself. Uninstall it (Settings > Apps > iTv > Uninstall; its history and
   favourites go with it), then install again.
 - `There was a problem parsing the package`: the download was cut short. Do step 4 again.
-- 设置 shows `下载失败，请检查链接和网络`: the TV got no answer from the link within 15 seconds.
-  Open the same link in a phone's browser: it must show the text of the file, starting with
-  `{`, and ask for no login.
-- 设置 shows `链接的内容不是 sources.json`: the link answers with a web page (for a gist, the
-  page's address rather than its Raw link), or the file is not strict JSON, or it has neither
-  `playlists` nor `vod`.
+- The link box comes back with `下载失败，请检查链接和网络`: the TV got no answer from the link
+  within 15 seconds. Check each character; capital and small letters matter. Open the same link
+  in a phone's browser: it must show the text of the file, starting with `{`, and ask for no
+  login.
+- The link box comes back with `链接的内容不是 sources.json`: the link answers with a web page
+  (for a gist, the page's address rather than its Raw link), or the file is not strict JSON, or
+  it has neither `playlists` nor `vod`.
+- The link box was closed with 取消: it opens again the next time the app starts, and any time
+  from 设置 > 资源链接.
 - 频道 still shows `未配置播放列表` or `频道列表下载失败` after the restart: the file has no playlist
   the TV can reach. Correct the file where it is kept, then press OK on 设置's `重新下载`.
 
@@ -104,9 +107,9 @@ so the one used last wins; a missing or invalid file is ignored and the empty sa
 ### By link
 
 Keep the file anywhere that answers with its text and asks for no login, then type that address
-in 设置 > 资源链接 (`https://` may be left out). The app downloads it, checks that it is a list of
-sources, keeps it and restarts. It is not downloaded again on its own: after changing the file,
-press OK on 设置's `重新下载`.
+in the box the app opens at its first start, or later in 设置 > 资源链接 (`https://` may be left
+out). The app downloads it, checks that it is a list of sources, keeps it and restarts. It is
+not downloaded again on its own: after changing the file, press OK on 设置's `重新下载`.
 
 A GitHub gist works. Create a secret gist holding `sources.json` and use this address, with your
 user name and the gist's id from its page address:
@@ -118,6 +121,9 @@ https://gist.github.com/<user>/<gist id>/raw
 It always answers with the latest version, a few minutes after an edit. The address behind the
 gist's Raw button holds one version for ever, so do not use that one. A secret gist is unlisted,
 not private: anyone who has the address can read it.
+
+The address is long. A link shortener that answers with a plain redirect gives one short enough
+for a remote: the app follows up to five redirects.
 
 ### With adb
 
