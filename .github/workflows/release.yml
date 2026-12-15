@@ -1,0 +1,57 @@
+name: release
+
+# Pushing a tag vMAJOR.MINOR.PATCH (v1.0.2) publishes that version: a GitHub Release with the
+# signed APK attached as itv.apk, which /releases/latest/download/itv.apk then serves
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      # The runner's preinstalled Android SDK is used (ANDROID_HOME)
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      # An APK signed with another key does not install over the one on the TV, so there is
+      # no release without the key. Android takes a newer APK only with a higher version code.
+      - name: Signing key and version
+        env:
+          SIGNING_KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$SIGNING_KEYSTORE_B64" ]; then
+            echo "::error::The secret SIGNING_KEYSTORE_B64 is not set"
+            exit 1
+          fi
+          echo "$SIGNING_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.p12"
+          version="${GITHUB_REF_NAME#v}"
+          IFS=. read -r major minor patch <<< "$version"
+          {
+            echo "SIGNING_STORE_FILE=$RUNNER_TEMP/release.p12"
+            echo "VERSION_NAME=$version"
+            echo "VERSION_CODE=$((major * 10000 + minor * 100 + patch))"
+          } >> "$GITHUB_ENV"
+
+      - run: gradle --no-daemon assembleRelease
+        env:
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk itv.apk
+          gh release create "$GITHUB_REF_NAME" itv.apk --title "iTv ${GITHUB_REF_NAME#v}" --generate-notes
