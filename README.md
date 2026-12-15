@@ -4,9 +4,11 @@ A sideloaded Google TV / Android TV app that plays live HLS channels from M3U pl
 supply, full screen, and browses and plays video on demand from Apple CMS v10 sites. It is a
 port of the Roku app iTv (Kotlin, Jetpack Compose, Media3): same tabs, same screens, same keys.
 
+Status: it builds on GitHub Actions but has not been run on a TV yet. Expect rough edges.
+
 ## Get the APK
 
-Every push builds a debug APK on GitHub Actions. Open the repository's Actions tab, pick the
+Every push to `main` builds a debug APK on GitHub Actions. Open the repository's Actions tab, pick the
 latest green `build` run and download its `itv-debug-apk` artifact, a zip holding `app-debug.apk`.
 
 ## Install on the TV
@@ -59,8 +61,8 @@ and open the app again. A missing or invalid file is ignored: the empty sample i
 ## Remote keys
 
 A menu across the top holds the tabs 频道 首页 电影 电视剧 综艺 动漫 短剧 体育 搜索 历史 设置. The app
-opens on the tab entered last (频道 the first time). A long press of OK (or MENU, on a remote
-that has it) does what the Roku remote's `*` key does.
+opens on the tab entered last (频道 the first time). A long press of OK (or MENU or `*`, on a remote
+that has one) does what the Roku remote's `*` key does.
 
 - In the menu: Left / Right move between the tabs; OK or Down open the tab. 频道 hides the menu
   again; leaving 频道 stops the stream, coming back tunes the channel again. Back twice within
