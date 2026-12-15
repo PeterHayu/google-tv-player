@@ -1,0 +1,9 @@
+# The real source list stays local: push it to the TV with adb (see README).
+/sources.json
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+.env
