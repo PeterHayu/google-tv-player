@@ -105,7 +105,7 @@ class VodDetail(private val shell: Shell, private val item: VodItem) : Screen {
                     val to = VodView.gridMove(labels.size, EPISODE_COLS, epFocus, key)
                     if (to >= 0) {
                         epFocus = to
-                        epTop = floatTop(epTop, to / EPISODE_COLS, EPISODE_ROWS)
+                        epTop = VodView.chipFirst(epTop, to / EPISODE_COLS, EPISODE_ROWS)
                     } else if (key == Keys.UP) {
                         zone = "button" // the grid leaves Up on its top row
                     }

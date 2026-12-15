@@ -459,7 +459,7 @@ class VodPlayer(
                     val to = VodView.gridMove(gridLabels.size, EPISODE_COLS, gridFocus, key)
                     if (to >= 0) {
                         gridFocus = to
-                        gridTop = floatTop(gridTop, to / EPISODE_COLS, EPISODE_ROWS)
+                        gridTop = VodView.chipFirst(gridTop, to / EPISODE_COLS, EPISODE_ROWS)
                     }
                 }
                 Keys.OK -> onEpisodePick(gridFocus)
@@ -556,7 +556,7 @@ class VodPlayer(
 
     private fun focusMenuRow(i: Int) {
         menuFocus = i
-        menuTop = floatTop(menuTop, i, MENU_ROWS)
+        menuTop = VodView.chipFirst(menuTop, i, MENU_ROWS)
     }
 
     // Back on the menu, or a row that acts: the menu goes

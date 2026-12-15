@@ -164,7 +164,7 @@ object VodOpen {
 
         private fun moveTo(i: Int) {
             focus = i
-            top = floatTop(top, i, 8)
+            top = VodView.chipFirst(top, i, 8)
         }
 
         @Composable
@@ -221,12 +221,4 @@ internal fun OverlayRows(rows: List<String>, focus: Int, top: Int, visible: Int,
             ) { OverlayText(rows[i], sizePx, if (on) ROWS_FOCUSED_TEXT else ROWS_TEXT) }
         }
     }
-}
-
-// Roku's floatingFocus: the first row of a window of visible rows, moved only when focus passes
-// one of its edges
-internal fun floatTop(top: Int, focus: Int, visible: Int): Int = when {
-    focus < top -> focus
-    focus >= top + visible -> focus - visible + 1
-    else -> top
 }
