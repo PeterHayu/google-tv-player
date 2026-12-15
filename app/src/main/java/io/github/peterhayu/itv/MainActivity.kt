@@ -1,6 +1,7 @@
 package io.github.peterhayu.itv
 
 import android.os.Bundle
+import android.util.Log
 import android.view.KeyEvent
 import android.view.ViewConfiguration
 import androidx.activity.ComponentActivity
@@ -40,7 +41,14 @@ class MainActivity : ComponentActivity() {
     // Every key the app uses is taken here, down and up, before the views see it; the others
     // (volume, home ...) go to the system
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        val name = Keys.name(event.keyCode) ?: return super.dispatchKeyEvent(event)
+        val name = Keys.name(event.keyCode)
+        if (name == null) {
+            // How an unknown remote's keys are found (Roku's console printed them too)
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                Log.d("iTv", "key: ${KeyEvent.keyCodeToString(event.keyCode)}")
+            }
+            return super.dispatchKeyEvent(event)
+        }
         if (name == Keys.OK) {
             onOk(event)
         } else if (event.action == KeyEvent.ACTION_DOWN && (event.repeatCount == 0 || name in Keys.REPEATING)) {

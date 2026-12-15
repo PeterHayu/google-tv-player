@@ -95,6 +95,9 @@ class Shell(val context: Context, val scope: CoroutineScope) {
         showing().onPause()
         overlays.add(screen)
         screen.onEnter()
+        // Pushed while the app is in the background (a lookup that answered late): it must not
+        // start playing there. onAppStart resumes it.
+        if (stopped) screen.onPause()
     }
 
     // Removes the top overlay, or the given one; what shows again resumes
@@ -196,6 +199,9 @@ class Shell(val context: Context, val scope: CoroutineScope) {
         cur = i
         pos = i
         menuFocus = false
+        // The exit hint belongs to the menu: a Back in the tab entered is not the second one
+        exitHint = false
+        exitJob?.cancel()
         // Re-entering the tab shown from the menu over it must not enter it again (频道 would
         // tune again); an arg still reaches it, left and entered again with it
         if (shown != id || arg != null) {

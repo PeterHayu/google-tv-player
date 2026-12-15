@@ -11,7 +11,11 @@ import java.io.IOException
 // typed so far. assets/pinyin.json maps a syllable to its characters (tools/make_pinyin.py).
 
 object Ime {
+    // Written by the loading thread, read by the main one
+    @Volatile
     private var dict: Map<String, List<String>> = emptyMap()
+
+    @Volatile
     private var keys: List<String> = emptyList() // the syllables, sorted
 
     // Called by VodBoot.init; the table is 58 KB, read once
@@ -30,8 +34,10 @@ object Ime {
                 }
                 out[key] = list
             }
-            keys = out.keys.sorted()
+            val sorted = out.keys.sorted()
+            // dict first: lookup reads dict for every key it finds in keys
             dict = out
+            keys = sorted
         } catch (e: IOException) {
             Log.d("iTv", "pinyin.json: $e")
         } catch (e: JSONException) {

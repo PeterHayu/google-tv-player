@@ -26,8 +26,9 @@ object Keys {
         KeyEvent.KEYCODE_DPAD_RIGHT -> RIGHT
         KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> OK
         KeyEvent.KEYCODE_BACK -> BACK
-        // Google TV remotes have no * key: MENU, or a long press of OK (MainActivity)
-        KeyEvent.KEYCODE_MENU -> OPTIONS
+        // Google TV remotes have no * key: MENU, or a long press of OK (MainActivity); a
+        // number-pad remote's * is Roku's
+        KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_STAR -> OPTIONS
         KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> PLAY
         KeyEvent.KEYCODE_MEDIA_REWIND -> REV
         KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> FWD

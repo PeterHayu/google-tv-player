@@ -7,6 +7,9 @@ import android.content.Context
 object VodBoot {
     fun init(context: Context) {
         VodStore.init(context.applicationContext)
-        Ime.load(context.applicationContext)
+        // 58 KB of JSON: parsed off the main thread, so the first frame does not wait for it.
+        // It is in long before anyone can type in 搜索.
+        val app = context.applicationContext
+        Thread { Ime.load(app) }.start()
     }
 }
