@@ -71,7 +71,7 @@ class VodHome(private val shell: Shell) : Screen {
         var job: Job? = null
 
         // New cards in place, so the other rows and the focus stay where they are
-        fun setCards(c: List<Card>) {
+        fun putCards(c: List<Card>) {
             cards = c
             if (focus > c.size - 1) focus = maxOf(c.size - 1, 0)
             first = VodView.chipFirst(first, focus, 7)
@@ -122,7 +122,7 @@ class VodHome(private val shell: Shell) : Screen {
             }
         }
         if (slides.isNotEmpty()) zone = "banner"
-        setZone(zone)
+        enterZone(zone)
     }
 
     override fun onLeave() {
@@ -141,7 +141,7 @@ class VodHome(private val shell: Shell) : Screen {
         paused = false
         if (noSites) return
         showHistory()
-        setZone(zone)
+        enterZone(zone)
     }
 
     // The rows for settings set, each 正在加载… until it loads; no slides yet
@@ -190,7 +190,7 @@ class VodHome(private val shell: Shell) : Screen {
         val line = Line(def)
         line.state = "ok"
         line.items = items
-        line.setCards(VodView.cards(items))
+        line.putCards(VodView.cards(items))
         if (shown) {
             rows[0] = line
         } else {
@@ -216,7 +216,7 @@ class VodHome(private val shell: Shell) : Screen {
             line.state = "ok"
             line.items = res.items
             // Every row loaded here has a tab (继续观看 is read in showHistory)
-            line.setCards(VodView.cards(res.items) + Card("查看更多", line.def.title, ""))
+            line.putCards(VodView.cards(res.items) + Card("查看更多", line.def.title, ""))
             if (line.def.id == "drama" || line.def.id == "movie") setSlides()
         } else if (line.state == "loading" && line.def.req is VodRequest.DoubanList && site != null) {
             // LG's rule: a chart that failed or is empty, the site's own list of the row's class instead
@@ -225,7 +225,7 @@ class VodHome(private val shell: Shell) : Screen {
         } else {
             line.state = "failed"
             line.items = emptyList()
-            line.setCards(listOf(Card(if (res.ok) "暂无内容" else "加载失败", "按 OK 重试", "")))
+            line.putCards(listOf(Card(if (res.ok) "暂无内容" else "加载失败", "按 OK 重试", "")))
         }
     }
 
@@ -237,7 +237,7 @@ class VodHome(private val shell: Shell) : Screen {
         } else if (line.state == "failed") {
             val req = line.def.req ?: return
             line.state = "loading"
-            line.setCards(listOf(LOADING))
+            line.putCards(listOf(LOADING))
             load(line, req)
         }
     }
@@ -261,7 +261,7 @@ class VodHome(private val shell: Shell) : Screen {
                 return true
             }
             Keys.DOWN -> {
-                setZone("rows")
+                enterZone("rows")
                 return true
             }
         }
@@ -277,7 +277,7 @@ class VodHome(private val shell: Shell) : Screen {
                     return true
                 }
                 if (slides.isNotEmpty()) {
-                    setZone("banner")
+                    enterZone("banner")
                     return true
                 }
                 return false // Up with no banner goes to the menu
@@ -308,7 +308,7 @@ class VodHome(private val shell: Shell) : Screen {
     }
 
     // The banner and the rows below it, or the rows alone at the top
-    private fun setZone(z: String) {
+    private fun enterZone(z: String) {
         zone = z
         if (z == "banner") {
             // The first row under the banner: Down goes to it
@@ -323,7 +323,7 @@ class VodHome(private val shell: Shell) : Screen {
     private fun fromMenu() {
         if (noSites) return
         if (slides.isNotEmpty()) zone = "banner"
-        setZone(zone)
+        enterZone(zone)
     }
 
     // The banner turns every 8 s while it shows and the focus is on it or on the menu above it,

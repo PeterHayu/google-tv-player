@@ -498,12 +498,12 @@ class VodSearch(private val shell: Shell) : Screen {
                 if (res.ok) titles = VodView.hotTitles(res.items, emptyList())
             }
             if (round != hotRound) return@launch
-            setHot(titles)
+            showHot(titles)
         }
     }
 
     // None hides the column; the focus does not stay on it
-    private fun setHot(titles: List<String>) {
+    private fun showHot(titles: List<String>) {
         hot = titles
         hotAt = 0
         hotState = if (titles.isEmpty()) Hot.FAILED else Hot.OK
