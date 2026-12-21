@@ -82,6 +82,7 @@ class VodPlayer(
     private var menuFocus by mutableIntStateOf(0)
     private var menuTop by mutableIntStateOf(0)
     private var gridLabels by mutableStateOf(emptyList<String>()) // 选集's episodes
+    private var gridCols by mutableIntStateOf(10)
     private var gridFocus by mutableIntStateOf(0)
     private var gridTop by mutableIntStateOf(0)
     private var barVisible by mutableStateOf(false)
@@ -456,10 +457,10 @@ class VodPlayer(
         if (zone == "episodes") { // so does 选集's grid; Back goes back to the rows
             when (key) {
                 Keys.UP, Keys.DOWN, Keys.LEFT, Keys.RIGHT -> {
-                    val to = VodView.gridMove(gridLabels.size, EPISODE_COLS, gridFocus, key)
+                    val to = VodView.gridMove(gridLabels.size, gridCols, gridFocus, key)
                     if (to >= 0) {
                         gridFocus = to
-                        gridTop = VodView.chipFirst(gridTop, to / EPISODE_COLS, EPISODE_ROWS)
+                        gridTop = VodView.chipFirst(gridTop, to / gridCols, EPISODE_ROWS)
                     }
                 }
                 Keys.OK -> onEpisodePick(gridFocus)
@@ -584,9 +585,10 @@ class VodPlayer(
     private fun showEpisodes() {
         val eps = item.lines[lineIdx].episodes
         gridLabels = eps.map { it.label }
+        gridCols = VodView.episodeCols(gridLabels)
         gridFocus = ep - 1
-        val rows = (eps.size + EPISODE_COLS - 1) / EPISODE_COLS
-        gridTop = minOf(gridFocus / EPISODE_COLS, maxOf(0, rows - EPISODE_ROWS))
+        val rows = (eps.size + gridCols - 1) / gridCols
+        gridTop = minOf(gridFocus / gridCols, maxOf(0, rows - EPISODE_ROWS))
         menuTitle = "选集"
         zone = "episodes"
     }
@@ -740,7 +742,7 @@ class VodPlayer(
         Box(Modifier.offset(0.px, 580.px).size(1920.px, 500.px).background(Color(0xE6141414))) {
             OverlayLabel(menuTitle, 96, 16, 1728, 70, 36, Color.White)
             if (zone == "episodes") {
-                EpisodeGrid(gridLabels, gridFocus, gridTop, true, 96, 100)
+                EpisodeGrid(gridLabels, gridCols, gridFocus, gridTop, true, 96, 100)
             } else {
                 OverlayRows(menuRows.map { it.text }, menuFocus, menuTop, MENU_ROWS, 96, 100, 960, 84, 34)
             }
