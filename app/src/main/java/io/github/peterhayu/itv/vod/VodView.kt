@@ -197,6 +197,18 @@ object VodView {
         return focus / columns >= (count - 1) / columns - 2
     }
 
+    /**
+     * The columns of an episode grid (1264 wide, 16 between its cells) sized to its longest label:
+     * 10 of 112 while that fits (第1000集), fewer and wider for a date (20251022: 9 of 126), never
+     * under 4 of 304, where a longer label is cut short. A cell is 1280 / columns - 16 wide. The
+     * label's width is an estimate of the cell's 24 px font, Roku's: 24 a Chinese character, 18 a
+     * capital letter (HD, BD1080P), 14 any other.
+     */
+    fun episodeCols(labels: List<String>): Int {
+        val need = labels.maxOfOrNull { l -> l.sumOf { c -> if (c.code > 255) 24 else if (c in 'A'..'Z') 18 else 14 } } ?: 0
+        return (1280 / (need + 8 + 16)).coerceIn(4, 10) // a cell: its label, 4 on either side, and its gap
+    }
+
     /** The picker's rows: title, year, type and site name of each candidate. */
     fun pickerRows(candidates: List<VodItem>): List<String> =
         candidates.map { join(listOf(it.title, it.year, it.typeName, it.sourceName), "   ") }

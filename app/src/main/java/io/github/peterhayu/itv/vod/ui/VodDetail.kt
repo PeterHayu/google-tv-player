@@ -42,7 +42,6 @@ import kotlinx.coroutines.launch
 // episode grid, shown when the first line has more than one episode: zone. Number keys type an
 // episode of the first line. Back is left to the shell, which closes the page.
 
-internal const val EPISODE_COLS = 10
 internal const val EPISODE_ROWS = 4 // rows a grid shows at once
 
 private val DETAIL_BLUE = Color(0xFF2E7DF6)
@@ -54,6 +53,7 @@ class VodDetail(private val shell: Shell, private val item: VodItem) : Screen {
     private val line = item.lines.firstOrNull() // the line the grid and the number keys play
     private val labels = line?.episodes?.map { it.label } ?: emptyList()
     private val gridShown = labels.size > 1
+    private val cols = VodView.episodeCols(labels)
 
     private var start by mutableStateOf(PlayStart("", "", 0, 0)) // what 播放 plays
     private var fav by mutableStateOf(false)
@@ -102,10 +102,10 @@ class VodDetail(private val shell: Shell, private val item: VodItem) : Screen {
         if (zone == "episodes") {
             when (key) {
                 Keys.UP, Keys.DOWN, Keys.LEFT, Keys.RIGHT -> {
-                    val to = VodView.gridMove(labels.size, EPISODE_COLS, epFocus, key)
+                    val to = VodView.gridMove(labels.size, cols, epFocus, key)
                     if (to >= 0) {
                         epFocus = to
-                        epTop = VodView.chipFirst(epTop, to / EPISODE_COLS, EPISODE_ROWS)
+                        epTop = VodView.chipFirst(epTop, to / cols, EPISODE_ROWS)
                     } else if (key == Keys.UP) {
                         zone = "button" // the grid leaves Up on its top row
                     }
@@ -244,7 +244,7 @@ class VodDetail(private val shell: Shell, private val item: VodItem) : Screen {
                     .background(if (onButtons && button == 1) DETAIL_BLUE else DETAIL_GREY),
                 contentAlignment = Alignment.Center,
             ) { OverlayText(if (fav) "已收藏" else "收藏", 36, Color.White) }
-            if (gridShown) EpisodeGrid(labels, epFocus, epTop, zone == "episodes", 560, 712)
+            if (gridShown) EpisodeGrid(labels, cols, epFocus, epTop, zone == "episodes", 560, 712)
             if (badgeVisible) Badge()
         }
     }
@@ -266,20 +266,22 @@ class VodDetail(private val shell: Shell, private val item: VodItem) : Screen {
     }
 }
 
-// A MarkupGrid of VodEpisode cells at (x, y): 10 columns of 112 x 64 with 16 and 14 between,
+// A MarkupGrid of VodEpisode cells at (x, y): cols columns (VodView.episodeCols) filling 1264,
+// 10 of 112 x 64 unless a label needs more, with 16 and 14 between,
 // EPISODE_ROWS rows from row top; the focused cell blue while the grid has the focus
 @Composable
-internal fun EpisodeGrid(labels: List<String>, focus: Int, top: Int, focused: Boolean, x: Int, y: Int) {
-    val last = minOf(labels.size, (top + EPISODE_ROWS) * EPISODE_COLS)
-    for (i in top * EPISODE_COLS until last) {
-        val col = i % EPISODE_COLS
-        val row = i / EPISODE_COLS - top
+internal fun EpisodeGrid(labels: List<String>, cols: Int, focus: Int, top: Int, focused: Boolean, x: Int, y: Int) {
+    val w = 1280 / cols - 16
+    val last = minOf(labels.size, (top + EPISODE_ROWS) * cols)
+    for (i in top * cols until last) {
+        val col = i % cols
+        val row = i / cols - top
         Box(
-            Modifier.offset((x + col * 128).px, (y + row * 78).px).size(112.px, 64.px)
+            Modifier.offset((x + col * (w + 16)).px, (y + row * 78).px).size(w.px, 64.px)
                 .background(if (focused && i == focus) DETAIL_BLUE else Color(0xFF333333)),
             contentAlignment = Alignment.Center,
         ) {
-            Box(Modifier.size(104.px, 64.px), contentAlignment = Alignment.Center) { OverlayText(labels[i], 24, Color.White) }
+            Box(Modifier.size((w - 8).px, 64.px), contentAlignment = Alignment.Center) { OverlayText(labels[i], 24, Color.White) }
         }
     }
 }
