@@ -205,7 +205,12 @@ object VodView {
      * capital letter (HD, BD1080P), 14 any other.
      */
     fun episodeCols(labels: List<String>): Int {
-        val need = labels.maxOfOrNull { l -> l.sumOf { c -> if (c.code > 255) 24 else if (c in 'A'..'Z') 18 else 14 } } ?: 0
+        var need = 0 // the widest label
+        for (l in labels) {
+            var w = 0
+            for (c in l) w += if (c.code > 255) 24 else if (c in 'A'..'Z') 18 else 14
+            if (w > need) need = w
+        }
         return (1280 / (need + 8 + 16)).coerceIn(4, 10) // a cell: its label, 4 on either side, and its gap
     }
 
