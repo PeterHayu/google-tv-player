@@ -31,6 +31,12 @@ sealed class VodRequest {
     /** A Douban item looked up on the sites (title without its season). */
     data class Match(val title: String, val mediaType: String, val extId: String) : VodRequest()
 
+    /**
+     * The same title on the other source sites (the player's switch once every line failed): year
+     * the title's, sourceId the site of the item playing, whose mirror group is not asked.
+     */
+    data class Alternates(val title: String, val year: String, val sourceId: String) : VodRequest()
+
     /** A share page (VodPlay.isSharePage) fetched for the stream it names. */
     data class Resolve(val url: String) : VodRequest()
 
@@ -43,8 +49,8 @@ sealed class VodRequest {
  * 分类加载失败, 详情加载失败, 搜索失败, 片源搜索失败, 播放地址解析失败, 没有可用的片源, 没有可搜索的片名).
  * ok true with empty items is a valid empty list. Per kind: DoubanList, Recent, Category: items and
  * hasMore; Classes: classes; Detail: item; Search: items; Match: status, item (AUTO) and
- * candidates; Resolve: url; Ping: times, each site's answer in ms (-1: none within 8 s), in
- * Vod.sources() order.
+ * candidates; Alternates: items, a copy per site group, in group order; Resolve: url; Ping:
+ * times, each site's answer in ms (-1: none within 8 s), in Vod.sources() order.
  */
 data class VodResult(
     val ok: Boolean,
@@ -164,10 +170,18 @@ internal object VodNet {
                 val order = detailOrder(sources, req.sourceId)
                 planned.add(order.map { PlanEntry(Vod.detailUrl(it.url, req.vodId), order[0]) })
             }
-            is VodRequest.Search, is VodRequest.Match -> {
-                keyword = if (req is VodRequest.Match) VodMatch.extractSearchTitle(req.title) else (req as VodRequest.Search).keyword
+            is VodRequest.Search, is VodRequest.Match, is VodRequest.Alternates -> {
+                keyword = when (req) {
+                    is VodRequest.Search -> req.keyword
+                    is VodRequest.Match -> VodMatch.extractSearchTitle(req.title)
+                    else -> VodMatch.extractSearchTitle((req as VodRequest.Alternates).title)
+                }
                 if (keyword == "") error = "没有可搜索的片名"
+                // Alternates: not the group of the site the item playing is named after, which may be
+                // switched off since, or a mirror that is not its group's first (detailOrder)
+                val own = if (req is VodRequest.Alternates) detailOrder(sources, req.sourceId).map { it.id }.toSet() else emptySet<String>()
                 for (g in groups(sources)) {
+                    if (g[0].id in own) continue
                     planned.add(g.map { PlanEntry(Vod.searchUrl(it.url, keyword), g[0]) }) // g[0] = idSource(sources, it)
                 }
                 budgetMs = 8000
@@ -225,6 +239,22 @@ internal object VodNet {
             is VodRequest.Detail -> VodResult(ok = true, item = named(a.page.items[0], plan.names))
             is VodRequest.Resolve -> VodResult(ok = true, url = a.url)
             is VodRequest.Search -> VodResult(ok = true, items = merged(got, plan))
+            is VodRequest.Alternates -> {
+                // Each group's first item of the same title (normalizeTitle) and year when both have
+                // one (above 1900, as scoreCandidate's) with a line, which always has an episode
+                // (Vod.parsePlayUrls); not merged: Vod.mergeSearch keeps one copy of a title, the
+                // first group's
+                val title = VodMatch.normalizeTitle(req.title)
+                val year = int(req.year)
+                val copies = got.mapNotNull { answer ->
+                    answer.page.items.firstOrNull {
+                        val itYear = int(it.year)
+                        val sameYear = year <= 1900 || itYear <= 1900 || itYear == year
+                        it.lines.isNotEmpty() && sameYear && VodMatch.normalizeTitle(it.title) == title
+                    }
+                }
+                VodResult(ok = true, items = copies.map { named(it, plan.names) })
+            }
             is VodRequest.Match -> {
                 val ranked = VodMatch.rankCandidates(ListItem(req.title, "", req.mediaType), merged(got, plan))
                 val d = VodMatch.decide(ranked)
@@ -250,7 +280,7 @@ internal object VodNet {
         is VodRequest.Classes -> "分类加载失败"
         is VodRequest.Detail -> "详情加载失败"
         is VodRequest.Search -> "搜索失败"
-        is VodRequest.Match -> "片源搜索失败"
+        is VodRequest.Match, is VodRequest.Alternates -> "片源搜索失败"
         is VodRequest.Resolve -> "播放地址解析失败"
         else -> ""
     }

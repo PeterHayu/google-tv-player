@@ -7,6 +7,9 @@ package io.github.peterhayu.itv.vod
 /** A player menu row: id next | prev | episodes | speed | intro | outro | clear. */
 data class MenuRow(val id: String, val text: String)
 
+/** An episode found among lines (VodPlay.findEpisode): its line's position in them, its own in that line's episodes. */
+data class EpisodeAt(val line: Int, val at: Int)
+
 object VodPlay {
     private val SHARE = Regex("/share/[0-9a-z]+/?(?:[?#]|\$)", RegexOption.IGNORE_CASE)
     private val MAIN = Regex("var\\s+main\\s*=\\s*[\"']([^\"']+\\.m3u8[^\"']*)[\"']")
@@ -37,13 +40,13 @@ object VodPlay {
     fun title(title: String, label: String): String = if (label == "") title else "$title $label"
 
     /**
-     * Where an episode is on another line: the one with the same label, else the one with the same
-     * number (labelNumber: lines label and count episodes differently, a 预告 first), the one at the
-     * index (from 1) when several have it (an issue's 上 and 下), else the one at the index. Not that
-     * one when both labels have a number of the same kind (an issue's date, six digits or more, or a
-     * count), which then differ: the line numbers its episodes as the label does and lacks this one
-     * (a line of one entry is the title itself: 1080P, 4K). Its position in line.episodes, -1 when
-     * the line does not have the episode.
+     * Where an episode is on another line or another site's copy: the one with the same label, else
+     * the one with the same number (labelNumber: lines label and count episodes differently, a 预告
+     * first), the one at the index (from 1) when several have it (an issue's 上 and 下), else the one
+     * at the index. Not that one when both labels have a number of the same kind (an issue's date,
+     * six digits or more, or a count), which then differ: the line numbers its episodes as the label
+     * does and lacks this one (a line of one entry is the title itself: 1080P, 4K). Its position in
+     * line.episodes, -1 when the line does not have the episode.
      */
     fun episodeOn(line: VodLine, label: String, index: Int): Int {
         val eps = line.episodes
@@ -63,6 +66,15 @@ object VodPlay {
         }
         if (inRange) return index - 1
         return -1
+    }
+
+    /** The first of lines that has an episode (episodeOn), null when none has it. */
+    fun findEpisode(lines: List<VodLine>, label: String, index: Int): EpisodeAt? {
+        for (i in lines.indices) {
+            val at = episodeOn(lines[i], label, index)
+            if (at >= 0) return EpisodeAt(i, at)
+        }
+        return null
     }
 
     // The number a label carries: the digits of its one run of them, or of a date written apart
