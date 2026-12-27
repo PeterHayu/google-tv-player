@@ -55,6 +55,7 @@ import kotlinx.coroutines.launch
 
 private const val START_MS = 15_000L // a line that has not played by then fails
 private const val NOTE_MS = 5_000L
+private const val SEARCHING_NOTE = "正在查找其他片源…"
 private const val TITLE_MS = 5_000L // the title stays this long into the picture
 private const val BAR_MS = 3_000L // the progress bar after the last seek, while playing
 private const val SAVE_TICKS = 30 // the position is saved every 30 ticks of a second
@@ -154,8 +155,7 @@ class VodPlayer(
         if (played) {
             val sec = positionSec().toInt()
             save(sec)
-            if (sec >= resumeSec + 10) alts = null // played on, as in lineFailed
-            if (sec > 0) resumeSec = sec
+            keepPosition(sec)
         }
         lineStarted = false
         played = false
@@ -168,7 +168,9 @@ class VodPlayer(
         suspended = false
         if (!isOpen) return
         startTicker()
-        if (!failed) playEpisode()
+        if (failed) return
+        // Every line had failed and the other sites were being asked: asked again, not the last line again
+        if (tried >= item.lines.size) nextSource() else playEpisode()
     }
 
     override fun onLeave() {
@@ -331,16 +333,20 @@ class VodPlayer(
         resolveJob?.cancel()
         Log.d("iTv", "vod line failed: ${item.lines[lineIdx].id}")
         if (played) {
-            val sec = positionSec().toInt()
-            // It played on (10 s) from where it started: a later run of failures asks the other sites
-            // afresh. Not when it failed where the last one did: two sites with the same broken
-            // stream would hand over to each other without end.
-            if (sec >= resumeSec + 10) alts = null
-            if (sec > 0) resumeSec = sec
+            keepPosition(positionSec().toInt())
             played = false
         }
         tried += 1
         playOnLine((lineIdx + 1) % item.lines.size)
+    }
+
+    // Where a stream that played stopped is where the next one starts. It played on (10 s) from
+    // where it started: a later run of failures asks the other sites afresh. Not when it failed
+    // where the last one did: two sites with the same broken stream would hand over to each other
+    // without end.
+    private fun keepPosition(sec: Int) {
+        if (sec >= resumeSec + 10) alts = null
+        if (sec > 0) resumeSec = sec
     }
 
     // Plays the episode wanted on line first or the next line that has it; a line without it
@@ -370,7 +376,7 @@ class VodPlayer(
         if (left == null) {
             stopVideo()
             showTitle()
-            showNote("正在查找其他片源…")
+            showNote(SEARCHING_NOTE)
             noteJob?.cancel() // the note stays until the answer, which can take longer than a note shows
             seq += 1
             val id = seq
@@ -701,7 +707,7 @@ class VodPlayer(
 
     private fun onNoteTimer() {
         if (altId != 0) {
-            noteText = "正在查找其他片源…" // still asked: back after a note the menu showed meanwhile
+            noteText = SEARCHING_NOTE // still asked: back after a note the menu showed meanwhile
             return
         }
         noteVisible = false

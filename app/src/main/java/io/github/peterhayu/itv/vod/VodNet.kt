@@ -174,7 +174,8 @@ internal object VodNet {
                 keyword = when (req) {
                     is VodRequest.Search -> req.keyword
                     is VodRequest.Match -> VodMatch.extractSearchTitle(req.title)
-                    else -> VodMatch.extractSearchTitle((req as VodRequest.Alternates).title)
+                    is VodRequest.Alternates -> VodMatch.extractSearchTitle(req.title)
+                    else -> ""
                 }
                 if (keyword == "") error = "没有可搜索的片名"
                 // Alternates: not the group of the site the item playing is named after, which may be
@@ -256,7 +257,7 @@ internal object VodNet {
                 VodResult(ok = true, items = copies.map { named(it, plan.names) })
             }
             is VodRequest.Match -> {
-                val doubanId = if (req.extId.startsWith("douban:")) req.extId.substring(7) else ""
+                val doubanId = req.extId.substringAfter("douban:", "")
                 val ranked = VodMatch.rankCandidates(ListItem(req.title, "", req.mediaType, doubanId), merged(got, plan))
                 val d = VodMatch.decide(ranked)
                 VodResult(ok = true, status = d.status, item = d.item, candidates = d.candidates)
