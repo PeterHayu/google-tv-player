@@ -11,6 +11,9 @@ object VodPlay {
     private val SHARE = Regex("/share/[0-9a-z]+/?(?:[?#]|\$)", RegexOption.IGNORE_CASE)
     private val MAIN = Regex("var\\s+main\\s*=\\s*[\"']([^\"']+\\.m3u8[^\"']*)[\"']")
     private val ORIGIN = Regex("^(https?://[^/]+)", RegexOption.IGNORE_CASE)
+    private val ONE_NUMBER = Regex("^\\D*(\\d+|\\d{4}\\D\\d\\d\\D\\d\\d)\\D*\$")
+    private val NOT_DIGIT = Regex("\\D")
+    private val LEAD_ZEROS = Regex("^0+(?=\\d)")
     private val SPEEDS = listOf("0.75", "1", "1.25", "1.5", "2")
 
     /** True when a line's address is a site's web player page (…/share/<id>), not a stream: VodRequest.Resolve it first. */
@@ -35,15 +38,40 @@ object VodPlay {
 
     /**
      * Where an episode is on another line: the one with the same label, else the one with the same
-     * index (from 1); its position in line.episodes, -1 when the line has neither.
+     * number (labelNumber: lines label and count episodes differently, a 预告 first), the one at the
+     * index (from 1) when several have it (an issue's 上 and 下), else the one at the index. Not that
+     * one when both labels have a number of the same kind (an issue's date, six digits or more, or a
+     * count), which then differ: the line numbers its episodes as the label does and lacks this one
+     * (a line of one entry is the title itself: 1080P, 4K). Its position in line.episodes, -1 when
+     * the line does not have the episode.
      */
     fun episodeOn(line: VodLine, label: String, index: Int): Int {
         val eps = line.episodes
         for (i in eps.indices) {
             if (eps[i].label == label) return i
         }
-        if (index >= 1 && index <= eps.size) return index - 1
+        val inRange = index >= 1 && index <= eps.size
+        val number = labelNumber(label)
+        if (number != "") {
+            val atIndex = if (inRange) labelNumber(eps[index - 1].label) else ""
+            if (atIndex == number) return index - 1
+            for (i in eps.indices) {
+                if (labelNumber(eps[i].label) == number) return i
+            }
+            val sameKind = (number.length >= 6) == (atIndex.length >= 6)
+            if (atIndex != "" && sameKind && eps.size > 1) return -1
+        }
+        if (inRange) return index - 1
         return -1
+    }
+
+    // The number a label carries: the digits of its one run of them, or of a date written apart
+    // (2024-12-27), without leading zeros ("第02集", "02" and "2" give "2"); "" when it has none, or
+    // several (第1-2集, 第02集1080P: which one is the episode's is not known). A string: a date's
+    // eight digits are compared whole, and a long run would not fit an Int.
+    private fun labelNumber(label: String): String {
+        if (!ONE_NUMBER.containsMatchIn(label)) return ""
+        return LEAD_ZEROS.replaceFirst(NOT_DIGIT.replace(label, ""), "")
     }
 
     /** The second an episode starts at: the title's intro when it would start from 0 and one is set; a resume from a saved position is kept. */
