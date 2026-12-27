@@ -256,7 +256,8 @@ internal object VodNet {
                 VodResult(ok = true, items = copies.map { named(it, plan.names) })
             }
             is VodRequest.Match -> {
-                val ranked = VodMatch.rankCandidates(ListItem(req.title, "", req.mediaType), merged(got, plan))
+                val doubanId = if (req.extId.startsWith("douban:")) req.extId.substring(7) else ""
+                val ranked = VodMatch.rankCandidates(ListItem(req.title, "", req.mediaType, doubanId), merged(got, plan))
                 val d = VodMatch.decide(ranked)
                 VodResult(ok = true, status = d.status, item = d.item, candidates = d.candidates)
             }
