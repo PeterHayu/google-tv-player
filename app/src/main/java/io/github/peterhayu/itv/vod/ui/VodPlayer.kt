@@ -44,7 +44,8 @@ import kotlinx.coroutines.launch
 // lines, a full-screen overlay above the detail page or the 历史 tab. The position goes to the
 // watch history every 30 s while playing, on pause, at the episode's end and on Back; at the end
 // the next episode starts (设置's 自动连播下一集; off, the player closes); on an error or no
-// playback within 15 s the episode is tried on the next line at the same position. Each stream
+// playback within 15 s the episode is tried on the next line at the same position, and once every
+// line has failed on the same title of another source site (VodRequest.Alternates). Each stream
 // gets its own listener, and events and timer fires are checked against isOpen and lineStarted:
 // a stopped stream's late events must not act on what plays next or on a closed player. An
 // episode from 0 starts after the title's intro; its outro starts the next episode (with 自动连播
@@ -54,6 +55,7 @@ import kotlinx.coroutines.launch
 
 private const val START_MS = 15_000L // a line that has not played by then fails
 private const val NOTE_MS = 5_000L
+private const val SEARCHING_NOTE = "正在查找其他片源…"
 private const val TITLE_MS = 5_000L // the title stays this long into the picture
 private const val BAR_MS = 3_000L // the progress bar after the last seek, while playing
 private const val SAVE_TICKS = 30 // the position is saved every 30 ticks of a second
@@ -64,7 +66,7 @@ private val PLAYER_BLUE = Color(0xFF2E7DF6)
 
 class VodPlayer(
     private val shell: Shell,
-    private val item: VodItem, // a site item with its lines
+    private val home: VodItem, // the site item started with, its lines: history and the skip setting stay under it
     private val lineId: String,
     private val episodeIndex: Int, // from 1
     private val fromSec: Int,
@@ -91,10 +93,11 @@ class VodPlayer(
 
     private var isOpen = false // from onEnter to close
     private var suspended = false // onPause released the stream; onResume starts it again
+    private var item: VodItem = home // the site item playing: home, or another site's copy of it
     private var lineIdx = 0 // the line playing
     private var ep = 1 // the episode playing: its index on that line, from 1
-    private var wantLabel = "" // the episode as chosen, which other lines are searched for:
-    private var wantIndex = 1 // its label, else its index on the line it was chosen on
+    private var wantLabel = "" // the episode as chosen, which other lines and sites are searched for
+    private var wantIndex = 1 // (VodPlay.episodeOn): its label, and its index on the line it was chosen on
     private var resumeSec = 0 // where the episode starts, on this line or the next one tried
     private var tried = 0 // lines that failed in a row since the episode last played
     private var lineStarted = false // the current stream has begun loading (seen buffering or playing)
@@ -102,6 +105,8 @@ class VodPlayer(
     private var lengthChecked = false // the current stream's start was checked against its length
     private var startRunning = false // the start timer runs
     private var resolveId = 0 // the share page being resolved, 0 when none
+    private var alts: MutableList<VodItem>? = null // the other sites' copies still untried; null: not asked since a stream played on
+    private var altId = 0 // the alternates request in flight, 0 when none
     private var seq = 0
     private var skip = Skip(0, 0) // the title's skip setting
     private var autoNext = true // 设置's 自动连播下一集 as the title started
@@ -115,6 +120,7 @@ class VodPlayer(
 
     private var startJob: Job? = null
     private var resolveJob: Job? = null
+    private var altJob: Job? = null
     private var tickJob: Job? = null
     private var noteJob: Job? = null
     private var titleJob: Job? = null
@@ -149,7 +155,7 @@ class VodPlayer(
         if (played) {
             val sec = positionSec().toInt()
             save(sec)
-            if (sec > 0) resumeSec = sec
+            keepPosition(sec)
         }
         lineStarted = false
         played = false
@@ -162,7 +168,9 @@ class VodPlayer(
         suspended = false
         if (!isOpen) return
         startTicker()
-        if (!failed) playEpisode()
+        if (failed) return
+        // Every line had failed and the other sites were being asked: asked again, not the last line again
+        if (tried >= item.lines.size) nextSource() else playEpisode()
     }
 
     override fun onLeave() {
@@ -190,6 +198,10 @@ class VodPlayer(
         startStartTimer() // the resolve counts within the 15 s
         resolveId = 0
         resolveJob?.cancel()
+        // A stream chosen meanwhile (the menu) drops the search for another site and the note saying it runs
+        if (altId != 0) noteVisible = false
+        altId = 0
+        altJob?.cancel()
         if (VodPlay.isSharePage(e.url)) {
             seq += 1
             val id = seq
@@ -321,16 +333,24 @@ class VodPlayer(
         resolveJob?.cancel()
         Log.d("iTv", "vod line failed: ${item.lines[lineIdx].id}")
         if (played) {
-            val sec = positionSec().toInt()
-            if (sec > 0) resumeSec = sec
+            keepPosition(positionSec().toInt())
             played = false
         }
         tried += 1
         playOnLine((lineIdx + 1) % item.lines.size)
     }
 
+    // Where a stream that played stopped is where the next one starts. It played on (10 s) from
+    // where it started: a later run of failures asks the other sites afresh. Not when it failed
+    // where the last one did: two sites with the same broken stream would hand over to each other
+    // without end.
+    private fun keepPosition(sec: Int) {
+        if (sec >= resumeSec + 10) alts = null
+        if (sec > 0) resumeSec = sec
+    }
+
     // Plays the episode wanted on line first or the next line that has it; a line without it
-    // counts as failed. When every line has failed: the message.
+    // counts as failed. When every line has failed: another source site.
     private fun playOnLine(first: Int) {
         val n = item.lines.size
         var i = first
@@ -345,6 +365,46 @@ class VodPlayer(
             tried += 1
             i = (i + 1) % n
         }
+        nextSource()
+    }
+
+    // Every line has failed: the other sites are asked for the title once a run of failures, then
+    // their copies are tried in turn, each from its first line, for the same episode at the same
+    // position. None left: the message.
+    private fun nextSource() {
+        val left = alts
+        if (left == null) {
+            stopVideo()
+            showTitle()
+            showNote(SEARCHING_NOTE)
+            noteJob?.cancel() // the note stays until the answer, which can take longer than a note shows
+            seq += 1
+            val id = seq
+            altId = id
+            // The title opened and its year: a copy playing may give no year, which would let any year pass
+            val req = VodRequest.Alternates(home.title, home.year, item.sourceId)
+            altJob = shell.scope.launch {
+                val res = VodTask.request(req)
+                if (!isOpen || altId != id) return@launch // closed, or a stream was chosen meanwhile
+                altId = 0
+                alts = if (res.ok) res.items.toMutableList() else mutableListOf()
+                nextSource()
+            }
+            return
+        }
+        // A copy without the episode is passed over before it becomes item: lineIdx and ep are
+        // always that item's
+        while (left.isNotEmpty()) {
+            val alt = left.removeAt(0)
+            if (VodPlay.findEpisode(alt.lines, wantLabel, wantIndex) != null) {
+                item = alt
+                tried = 0
+                Log.d("iTv", "vod source: ${item.sourceId}")
+                showNote("已切换到 " + item.sourceName)
+                playOnLine(0)
+                return
+            }
+        }
         giveUp()
     }
 
@@ -357,10 +417,12 @@ class VodPlayer(
         zone = "video"
     }
 
-    // OK on the message: the episode again from the first line, at the same position
+    // OK on the message: the episode again from the first line, at the same position, then the
+    // other sites again
     private fun retry() {
         failed = false
         tried = 0
+        alts = null
         playOnLine(0)
     }
 
@@ -392,25 +454,37 @@ class VodPlayer(
         resumeSec = VodPlay.startSec(0, skip.intro)
         noticed = false
         tried = 0
+        alts = null // another episode: the copies left over were searched for the last one
         playEpisode()
         var text = note
         if (resumeSec > 0) text = VodView.join(listOf(note, "已跳过片头"), "，")
         if (text != "") showNote(text)
     }
 
-    // The episode's position to the watch history, newest first; never a position of 0
+    // The episode's position to the watch history, newest first; never a position of 0. Under the
+    // title opened, whichever site plays it.
     private fun save(sec: Int) {
         if (sec <= 0) return
-        val line = item.lines[lineIdx]
+        var line = item.lines[lineIdx]
+        var recEp = ep
+        if (item.id != home.id) {
+            // Another site's copy plays: saved as the same episode (VodPlay.episodeOn) on the opened
+            // title's first line that has it, where resuming looks (VodView.playStart knows only its lines)
+            val found = VodPlay.findEpisode(home.lines, wantLabel, wantIndex)
+            if (found != null) {
+                line = home.lines[found.line]
+                recEp = found.at + 1
+            }
+        }
         VodStore.historySave(
             HistoryRecord(
-                media = item.id,
-                vod = item.vodId,
-                source = item.sourceId,
-                title = item.title,
-                pic = item.pic,
-                ep = ep,
-                label = line.episodes[ep - 1].label,
+                media = home.id,
+                vod = home.vodId,
+                source = home.sourceId,
+                title = home.title,
+                pic = home.pic,
+                ep = recEp,
+                label = line.episodes[recEp - 1].label,
                 line = line.id,
                 sec = sec,
                 dur = durationSec().toInt(),
@@ -436,6 +510,8 @@ class VodPlayer(
         stopStartTimer()
         resolveId = 0
         resolveJob?.cancel()
+        altId = 0
+        altJob?.cancel()
         tickJob?.cancel()
         noteJob?.cancel()
         noteVisible = false
@@ -598,8 +674,8 @@ class VodPlayer(
         leaveEpisode(i + 1, "")
     }
 
-    // 设置片头, 设置片尾 or 取消跳过片头片尾: the title's setting changed and saved under its media
-    // id, the menu closed
+    // 设置片头, 设置片尾 or 取消跳过片头片尾: the title's setting changed and saved under the media
+    // id of the title opened, the menu closed
     private fun setSkip(id: String) {
         val s = when (id) {
             "intro" -> Skip(menuSkip.intro, skip.outro)
@@ -612,7 +688,7 @@ class VodPlayer(
             else -> "已取消跳过"
         }
         skip = s
-        VodStore.skipSet(item.id, s.intro, s.outro)
+        VodStore.skipSet(home.id, s.intro, s.outro)
         closeMenu()
         showNote(note)
     }
@@ -626,7 +702,15 @@ class VodPlayer(
         noteText = text
         noteVisible = true
         noteJob?.cancel()
-        noteJob = after(NOTE_MS) { noteVisible = false }
+        noteJob = after(NOTE_MS) { onNoteTimer() }
+    }
+
+    private fun onNoteTimer() {
+        if (altId != 0) {
+            noteText = SEARCHING_NOTE // still asked: back after a note the menu showed meanwhile
+            return
+        }
+        noteVisible = false
     }
 
     private fun showTitle() {

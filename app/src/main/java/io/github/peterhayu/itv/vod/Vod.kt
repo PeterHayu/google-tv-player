@@ -23,7 +23,8 @@ data class VodEpisode(val index: Int, val label: String, val url: String, val is
 data class VodLine(val id: String, val name: String, val isM3u8: Boolean, val episodes: List<VodEpisode>)
 
 /**
- * Every item the VOD screens show. A site item has sourceId, vodId and id "<sourceId>|<vodId>";
+ * Every item the VOD screens show. A site item has sourceId, vodId and id "<sourceId>|<vodId>",
+ * and doubanId when the site gives it one (vod_douban_id, "" for none or 0);
  * a Douban item has extId "douban:<id>", mediaType "movie" | "tv" and no sourceId; a 继续观看
  * item has the history record's media as id and its episode label as remarks.
  */
@@ -38,6 +39,7 @@ data class VodItem(
     val area: String = "",
     val typeName: String = "",
     val typePid: Int = 0,
+    val doubanId: String = "",
     val director: String = "",
     val actor: String = "",
     val intro: String = "",
@@ -317,6 +319,8 @@ object Vod {
         if (score < 0) score = 0.0
         var intro = str(raw.opt("vod_content"))
         if (intro == "") intro = str(raw.opt("vod_blurb"))
+        var doubanId = jsTrim(str(raw.opt("vod_douban_id")))
+        if (doubanId == "0") doubanId = "" // the sites' value for an item they have no id for
         return VodItem(
             id = if (sourceId != "") "$sourceId|$vodId" else vodId,
             vodId = vodId,
@@ -328,6 +332,7 @@ object Vod {
             area = jsTrim(str(raw.opt("vod_area"))),
             typeName = jsTrim(str(raw.opt("type_name"))),
             typePid = int(raw.opt("type_id_1")),
+            doubanId = doubanId,
             director = jsTrim(str(raw.opt("vod_director"))),
             actor = jsTrim(str(raw.opt("vod_actor"))),
             intro = stripHtml(intro),

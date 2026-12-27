@@ -6,8 +6,8 @@ package io.github.peterhayu.itv.vod
 /** A lookup's outcome: one clear match, a choice of up to 8, or nothing found. */
 enum class MatchStatus { AUTO, PICKER, NONE }
 
-// The Douban side of a match: mediaType "movie" | "tv" | ""
-internal data class ListItem(val title: String, val year: String = "", val mediaType: String = "")
+// The Douban side of a match: mediaType "movie" | "tv" | ""; doubanId the card's own id, "" for none
+internal data class ListItem(val title: String, val year: String = "", val mediaType: String = "", val doubanId: String = "")
 
 internal data class Ranked(val item: VodItem, val score: Int)
 
@@ -27,6 +27,7 @@ internal object VodMatch {
     private val DIGITS = Regex("[0-9]+")
     private val LEAD_ZEROS = Regex("^0+(?=[0-9])")
     private val MOVIE = Regex("片\$|电影")
+    private val EXTRA = Regex("解说|预告")
     private val CN_NUM = mapOf(
         '零' to 0, '一' to 1, '二' to 2, '两' to 2, '三' to 3, '四' to 4,
         '五' to 5, '六' to 6, '七' to 7, '八' to 8, '九' to 9, '十' to 10,
@@ -69,6 +70,9 @@ internal object VodMatch {
     fun isMovieSubcat(typeName: String, typePid: Int): Boolean =
         typePid == 1 || (MOVIE.containsMatchIn(typeName) && !typeName.contains("纪录片"))
 
+    // A candidate the site gives the list item's own Douban id scores 200 more: the same work, above
+    // anything a title, year and type can reach (140). One with another Douban id scores 50 less, so
+    // it stays under 100 and never opens by itself.
     fun scoreCandidate(listItem: ListItem, candidate: VodItem): Int {
         val d = normalizeTitle(listItem.title)
         val c = normalizeTitle(candidate.title)
@@ -84,11 +88,22 @@ internal object VodMatch {
             val diff = Math.abs(dYear - cYear)
             if (diff == 0) score += 25 else if (diff == 1) score += 15
         }
+        // The site's Douban id against the list item's: the same one is certain, unless the candidate
+        // is a recap (电影解说) or a trailer, which carries its film's id without being the film;
+        // another one is another work of the same name
+        if (listItem.doubanId != "" && candidate.doubanId != "") {
+            if (candidate.doubanId != listItem.doubanId) {
+                score -= 50
+            } else if (!EXTRA.containsMatchIn(candidate.typeName)) {
+                score += 200
+            }
+        }
         if (listItem.mediaType != "") {
             val candIsMovie = isMovieSubcat(candidate.typeName, candidate.typePid)
             if (listItem.mediaType == "movie" && candIsMovie) score += 15
             if (listItem.mediaType == "tv" && !candIsMovie) score += 15
         }
+        if (score < 0) score = 0 // never below 0, as Roku's (its sort key has no sign): those rank in input order
         return score
     }
 
@@ -96,12 +111,13 @@ internal object VodMatch {
     fun rankCandidates(listItem: ListItem, candidates: List<VodItem>): List<Ranked> =
         candidates.map { Ranked(it, scoreCandidate(listItem, it)) }.sortedByDescending { it.score }
 
-    // auto: one clear match (score >= 100 and at least 20 ahead of the next);
-    // picker: the best 8 to choose from; none: no candidates
+    // auto: one clear match (score >= 100 and at least 20 ahead of the next), or the top candidate
+    // has the list item's Douban id (score >= 200: whatever follows is another copy of the same work
+    // or another work); picker: the best 8 to choose from; none: no candidates
     fun decide(ranked: List<Ranked>): MatchDecision {
         if (ranked.isEmpty()) return MatchDecision(MatchStatus.NONE, null, emptyList())
         val top = ranked[0]
-        if (top.score >= 100 && (ranked.size == 1 || top.score - ranked[1].score >= 20)) {
+        if (top.score >= 200 || (top.score >= 100 && (ranked.size == 1 || top.score - ranked[1].score >= 20))) {
             return MatchDecision(MatchStatus.AUTO, top.item, ranked.map { it.item })
         }
         return MatchDecision(MatchStatus.PICKER, null, ranked.take(8).map { it.item })
